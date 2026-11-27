@@ -1,0 +1,63 @@
+services:
+  mongo-backend:
+    image: mongo:4.4.18
+    volumes:
+      - backend_data:/data/db
+
+  mongo-transactions:
+    image: mongo:4.4.18
+    volumes:
+      - transactions_data:/data/db
+
+  backend:
+    build: ./backend
+    environment:
+      MONGO_URI: mongodb://mongo-backend:27017/bank_app
+      SECRET_KEY: ${SECRET_KEY:-local-development-only-key}
+    expose:
+      - "5000"
+    depends_on:
+      - mongo-backend
+
+  transactions:
+    build: ./transactions
+    environment:
+      MONGO_URI: mongodb://mongo-transactions:27017
+      DB_NAME: transactions_db
+      PORT: "3000"
+    expose:
+      - "3000"
+    depends_on:
+      - mongo-transactions
+
+  syncer:
+    build: ./syncer
+    environment:
+      SRC_URI: mongodb://mongo-backend:27017
+      SRC_DB: bank_app
+      DEST_URI: mongodb://mongo-transactions:27017
+      DEST_DB: transactions_db
+      INTERVAL_SECONDS: "300"
+    depends_on:
+      - mongo-backend
+      - mongo-transactions
+
+  studentportfolio:
+    build: ./studentportfolio
+    expose:
+      - "80"
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:8081:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - transactions
+      - studentportfolio
+
+volumes:
+  backend_data:
+  transactions_data:
